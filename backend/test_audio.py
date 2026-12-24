@@ -37,3 +37,35 @@ def test_parse_loudnorm_stats_rejects_missing_or_nonfinite_values():
     from main import parse_loudnorm_stats
     assert parse_loudnorm_stats('{"input_i":"-12"}') is None
     assert parse_loudnorm_stats('{"input_i":"nan","input_tp":"-1","input_lra":"2","input_thresh":"-20"}') is None
+
+
+def test_ffmpeg_loudnorm_known_stereo_tone():
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    import pytest
+    from scipy.io import wavfile
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("FFmpeg is not installed")
+    sample_rate = 48000
+    duration = 4
+    amplitude = 10 ** (-23 / 20)
+    time = np.arange(sample_rate * duration) / sample_rate
+    tone = (amplitude * np.sin(2 * np.pi * 997 * time)).astype(np.float32)
+    stereo = np.column_stack((tone, tone))
+    with tempfile.TemporaryDirectory() as temp:
+        source = Path(temp) / "calibration.wav"
+        wavfile.write(source, sample_rate, stereo)
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-nostats", "-i", str(source),
+             "-map", "0:a:0", "-af",
+             "loudnorm=I=-23:TP=-1:LRA=7:linear=false:print_format=json",
+             "-f", "null", "-"],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+    measured = parse_loudnorm_stats(result.stderr.decode("utf-8", errors="replace"))
+    assert measured is not None
+    assert abs(measured["input_i"] - (-23.0)) < 0.25
+    assert abs(measured["input_tp"] - (-23.0)) < 0.25

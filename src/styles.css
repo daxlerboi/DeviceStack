@@ -5,3 +5,5 @@
 .ir-import{font:9px 'DM Mono',monospace;letter-spacing:.6px;color:#a8d7c8;border:1px solid #355448;border-radius:4px;padding:7px 9px}.ir-import:hover{background:#172923}
 
 .measure-button{width:100%;margin:12px 0 5px;padding:10px 8px;border:1px solid #41665b;border-radius:5px;background:#172923;color:#a9e5d2;font:9px 'DM Mono',monospace;letter-spacing:.7px;cursor:pointer}.measure-button:hover{background:#1e3930}.measure-button:disabled{opacity:.5;cursor:wait}.standard-metric strong{color:#a9e5d2}
+
+.level-match-button{width:100%;margin-top:14px;padding:11px 10px;border:1px solid #41665b;border-radius:5px;background:#172923;color:#a9e5d2;font:9px 'DM Mono',monospace;letter-spacing:.7px;cursor:pointer}.level-match-button:hover{background:#1e3930}.level-match-button:disabled{opacity:.5;cursor:wait}.level-match-result{display:flex;justify-content:space-between;gap:8px;margin-top:10px;color:#a9e5d2;font:9px 'DM Mono',monospace}.level-match-message{font-size:11px;line-height:1.5;color:#9da9a6;margin-top:8px}

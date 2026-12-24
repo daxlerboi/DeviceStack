@@ -10,6 +10,7 @@ import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from scipy.signal import correlate, correlation_lags
 from scipy.io import wavfile
 
@@ -102,9 +103,10 @@ def render_aac128(
         run(base + ["-i", str(source_wav), "-map", "0:a:0", "-vn", "-ac", str(channels), "-ar", str(sample_rate), "-f", "f32le", "-acodec", "pcm_f32le", str(source_raw)])
         reference = np.fromfile(source_raw, dtype="<f4").reshape(-1, channels)
         if len(reference) != target_samples:
-            # The browser-decoded PCM is the timing authority; resample/trim to its exact frame count.
-            import scipy.signal
-            reference = scipy.signal.resample_poly(reference, target_samples, len(reference), axis=0).astype(np.float32)
+            # The browser-decoded PCM is the timing authority; trim or zero-pad only at the tail.
+            fixed = np.zeros((target_samples, channels), dtype=np.float32)
+            fixed[:min(target_samples, len(reference))] = reference[:min(target_samples, len(reference))]
+            reference = fixed
             reference.tofile(source_raw)
         run(base + ["-f", "f32le", "-ar", str(sample_rate), "-ac", str(channels), "-i", str(source_raw),
                     "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-movflags", "+faststart", str(encoded)])
@@ -114,7 +116,9 @@ def render_aac128(
         aligned, lag = align_decoded(decoded, reference, sample_rate)
         wavfile.write(aligned_wav, sample_rate, aligned.astype(np.float32))
         # FileResponse streams the temporary file, so copy it to a response-owned path first.
-        response_path = Path(tempfile.mkstemp(prefix="devicestack-response-", suffix=".wav")[1])
+        fd, response_name = tempfile.mkstemp(prefix="devicestack-response-", suffix=".wav")
+        os.close(fd)
+        response_path = Path(response_name)
         shutil.copyfile(aligned_wav, response_path)
 
     return FileResponse(
@@ -122,5 +126,5 @@ def render_aac128(
         media_type="audio/wav",
         filename="devicestack-aac128-aligned.wav",
         headers={"X-Codec": "AAC-LC 128 kbps", "X-Alignment-Samples": str(lag)},
-        background=None,
+        background=BackgroundTask(response_path.unlink, missing_ok=True),
     )

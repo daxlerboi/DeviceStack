@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from scipy.signal import correlate, correlation_lags
+from scipy.io import wavfile
+
+app = FastAPI(title="DeviceStack Audio Service", version="0.2.0")
+origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[item.strip() for item in origins if item.strip()],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "ffmpeg": shutil.which("ffmpeg") is not None}
+
+
+def align_decoded(decoded: np.ndarray, reference: np.ndarray, sample_rate: int) -> tuple[np.ndarray, int]:
+    """Align AAC-decoded PCM to the original PCM using bounded cross-correlation."""
+    if decoded.ndim == 1:
+        decoded = decoded[:, None]
+    if reference.ndim == 1:
+        reference = reference[:, None]
+    channels = min(decoded.shape[1], reference.shape[1])
+    max_lag = min(sample_rate // 3, max(len(decoded), len(reference)) - 1)
+    window = min(sample_rate * 5, len(decoded), len(reference))
+    if window < sample_rate // 2:
+        raise ValueError("Audio is too short for reliable codec alignment")
+    a = decoded[:window, 0].astype(np.float64, copy=False)
+    b = reference[:window, 0].astype(np.float64, copy=False)
+    corr = correlate(a, b, mode="full", method="fft")
+    lags = correlation_lags(len(a), len(b), mode="full")
+    valid = np.abs(lags) <= max_lag
+    lag = int(lags[valid][np.argmax(corr[valid])])
+
+    target_len = len(reference)
+    aligned = np.zeros((target_len, channels), dtype=np.float32)
+    decoded_start = max(lag, 0)
+    target_start = max(-lag, 0)
+    count = min(target_len - target_start, len(decoded) - decoded_start)
+    if count > 0:
+        aligned[target_start:target_start + count] = decoded[decoded_start:decoded_start + count, :channels]
+    return aligned, lag
+
+
+@app.post("/api/codec/aac128")
+def render_aac128(
+    file: UploadFile = File(...),
+    sample_rate: int = Form(...),
+    channels: int = Form(...),
+    target_samples: int = Form(...),
+):
+    if not shutil.which("ffmpeg"):
+        raise HTTPException(status_code=503, detail="FFmpeg is not installed on the audio service.")
+    if sample_rate < 22050 or sample_rate > 192000:
+        raise HTTPException(status_code=400, detail="Unsupported sample rate.")
+    if channels not in (1, 2):
+        raise HTTPException(status_code=400, detail="Only mono or stereo masters are supported.")
+    if target_samples < sample_rate or target_samples > sample_rate * 60 * 20:
+        raise HTTPException(status_code=400, detail="Audio duration must be between 1 second and 20 minutes.")
+
+    payload = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(payload) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Upload exceeds 100 MB.")
+    if not payload:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+
+    with tempfile.TemporaryDirectory(prefix="devicestack-") as temp:
+        root = Path(temp)
+        source_wav = root / "source.wav"
+        source_raw = root / "source.f32"
+        encoded = root / "encoded.m4a"
+        decoded_raw = root / "decoded.f32"
+        aligned_wav = root / "aac128-aligned.wav"
+        source_wav.write_bytes(payload)
+
+        def run(args: list[str]):
+            try:
+                subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+            except subprocess.TimeoutExpired as exc:
+                raise HTTPException(status_code=504, detail="Audio codec render timed out.") from exc
+            except subprocess.CalledProcessError as exc:
+                detail = exc.stderr.decode("utf-8", errors="replace")[-1600:]
+                raise HTTPException(status_code=422, detail=f"FFmpeg failed: {detail}") from exc
+
+        base = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+        run(base + ["-i", str(source_wav), "-map", "0:a:0", "-vn", "-ac", str(channels), "-ar", str(sample_rate), "-f", "f32le", "-acodec", "pcm_f32le", str(source_raw)])
+        reference = np.fromfile(source_raw, dtype="<f4").reshape(-1, channels)
+        if len(reference) != target_samples:
+            # The browser-decoded PCM is the timing authority; resample/trim to its exact frame count.
+            import scipy.signal
+            reference = scipy.signal.resample_poly(reference, target_samples, len(reference), axis=0).astype(np.float32)
+            reference.tofile(source_raw)
+        run(base + ["-f", "f32le", "-ar", str(sample_rate), "-ac", str(channels), "-i", str(source_raw),
+                    "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "128k", "-movflags", "+faststart", str(encoded)])
+        run(base + ["-i", str(encoded), "-map", "0:a:0", "-vn", "-ac", str(channels), "-ar", str(sample_rate),
+                    "-f", "f32le", "-acodec", "pcm_f32le", str(decoded_raw)])
+        decoded = np.fromfile(decoded_raw, dtype="<f4").reshape(-1, channels)
+        aligned, lag = align_decoded(decoded, reference, sample_rate)
+        wavfile.write(aligned_wav, sample_rate, aligned.astype(np.float32))
+        # FileResponse streams the temporary file, so copy it to a response-owned path first.
+        response_path = Path(tempfile.mkstemp(prefix="devicestack-response-", suffix=".wav")[1])
+        shutil.copyfile(aligned_wav, response_path)
+
+    return FileResponse(
+        response_path,
+        media_type="audio/wav",
+        filename="devicestack-aac128-aligned.wav",
+        headers={"X-Codec": "AAC-LC 128 kbps", "X-Alignment-Samples": str(lag)},
+        background=None,
+    )

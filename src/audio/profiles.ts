@@ -1,0 +1,11 @@
+export type ProfileId = 'studio'|'car'|'earbuds'|'iems'|'phone'|'laptop'|'aac';
+export type Profile = { id: ProfileId; name: string; kind: string; description: string; icon: string; color: string; filters: {type:BiquadFilterType; frequency:number; gain?:number; q?:number}[]; mono?:boolean; drive?:number; bitDepth?:number; };
+export const profiles: Profile[] = [
+ {id:'studio',name:'Studio reference',kind:'REFERENCE',description:'Neutral baseline with minimal coloration.',icon:'headphones',color:'#b9c8d9',filters:[]},
+ {id:'car',name:'Car + subwoofer',kind:'VEHICLE',description:'Cabin bass bloom, sub emphasis and softened top end.',icon:'car',color:'#e7a65e',filters:[{type:'lowshelf',frequency:105,gain:5},{type:'peaking',frequency:72,gain:2,q:1.1},{type:'highshelf',frequency:8500,gain:-3}] ,drive:0.06},
+ {id:'earbuds',name:'Open earbuds',kind:'OPEN FIT',description:'Leaky low end with forward upper mids.',icon:'ear',color:'#8bc8bb',filters:[{type:'highpass',frequency:95},{type:'peaking',frequency:3400,gain:2.5,q:0.8}]},
+ {id:'iems',name:'Sealed IEMs',kind:'IN-EAR',description:'Extended sub response and revealing upper presence.',icon:'audio',color:'#b9a3e8',filters:[{type:'lowshelf',frequency:90,gain:2},{type:'peaking',frequency:6500,gain:2.2,q:1.2}]},
+ {id:'phone',name:'Phone speaker',kind:'MOBILE',description:'Bass-limited, mono midrange with gentle speaker compression.',icon:'smartphone',color:'#df8790',filters:[{type:'highpass',frequency:290},{type:'peaking',frequency:850,gain:2.5,q:0.8},{type:'highshelf',frequency:7500,gain:-2}],mono:true,drive:0.12},
+ {id:'laptop',name:'Laptop / TV',kind:'BUILT-IN',description:'Reduced bass, boxy low mids and narrower stereo image.',icon:'monitor',color:'#9eb6d9',filters:[{type:'highpass',frequency:115},{type:'peaking',frequency:330,gain:2.5,q:0.9},{type:'highshelf',frequency:9500,gain:-1.5}]},
+ {id:'aac',name:'AAC 128 kbps',kind:'CODEC CHECK',description:'Lightweight lossy-artifact approximation; not a true AAC encode.',icon:'file-audio',color:'#d2b477',filters:[{type:'highshelf',frequency:15500,gain:-2.5},{type:'peaking',frequency:10500,gain:-1.2,q:1}],bitDepth:12}
+];

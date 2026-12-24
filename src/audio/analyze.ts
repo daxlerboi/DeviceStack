@@ -1,0 +1,3 @@
+export function analyze(buffer:AudioBuffer){const data=buffer.getChannelData(0);const size=Math.min(data.length,buffer.sampleRate*30);let peak=0,sum=0;for(let i=0;i<size;i++){const v=data[i];peak=Math.max(peak,Math.abs(v));sum+=v*v;}const rms=Math.sqrt(sum/Math.max(1,size));return {peak,rms,crest:rms?20*Math.log10(peak/rms):0,peakDb:20*Math.log10(Math.max(peak,1e-8)),rmsDb:20*Math.log10(Math.max(rms,1e-8)),duration:buffer.duration,sampleRate:buffer.sampleRate,channels:buffer.numberOfChannels};}
+export function formatTime(s:number){if(!Number.isFinite(s))return '0:00';return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');}
+export function formatDb(n:number){return n.toFixed(1)+' dB';}

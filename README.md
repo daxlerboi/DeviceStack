@@ -59,6 +59,8 @@ The neutral reference is the unprocessed uploaded master, not a claim that the u
 
 - FFmpeg `loudnorm` implements EBU R128 loudness measurement and true-peak analysis, with true-peak detection upsampled to 192 kHz in dynamic mode: https://ffmpeg.org/ffmpeg-filters.html#loudnorm
 - ITU-R BS.1770-5 specifies algorithms for programme loudness and true-peak measurement: https://www.itu.int/rec/R-REC-BS.1770-5-202311-I
+- AutoEq provides a maintained open-source workflow and measurement/target corpus for model-specific headphone response work; DeviceStack does not bundle its measurement files because the underlying measurement sources have distinct provenance and terms: https://github.com/jaakkopasanen/AutoEq
+- libebur128 is an MIT-licensed open-source EBU R128 implementation with integrated loudness, loudness range and true-peak support; useful as an independent future cross-check: https://github.com/jiixyj/libebur128
 - AES research comparing headphone target response curves: https://aes.org/publications/elibrary-page/?id=16768
 - Sonarworks' research review of headphone measurement and target variability: https://www.sonarworks.com/blog/research/white-paper
 - Apple's AAC encoding background describes priming/encoder delay and padding: https://developer.apple.com/documentation/quicktime-file-format/background_aac_encoding

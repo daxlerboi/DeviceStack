@@ -166,7 +166,7 @@ def analyze_audio(file: UploadFile = File(...)):
             result = subprocess.run(
                 ["ffmpeg", "-hide_banner", "-nostats", "-i", str(source),
                  "-map", "0:a:0", "-vn",
-                 "-af", "loudnorm=I=-23:TP=-1:LRA=7:print_format=json",
+                 "-af", "loudnorm=I=-23:TP=-1:LRA=7:linear=false:print_format=json",
                  "-f", "null", "-"],
                 check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=240,

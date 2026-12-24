@@ -11,7 +11,8 @@ DeviceStack lets you audition a master through modeled playback environments, im
 - Conservative generic checks for car, open-fit earbuds, bass-tilted IEMs, small phone speakers and laptop speakers. These are explicitly illustrative archetypes, not measured hardware profiles.
 - Import a mono/stereo WAV impulse response (up to 10 seconds) as a custom convolution profile. This is the path to more accurate speaker/room/cabin checks when you have a properly measured IR.
 - Optional real AAC-LC 128 kbps encode/decode render through the FFmpeg service. The decoded output is cross-correlation aligned to the original PCM and padded/trimmed to the original frame count before browser audition.
-- Waveform, click-to-seek, repeat, profile cascade, source peak/RMS/crest snapshot and text mix notes.
+- Full-file, all-channel sample peak/RMS/crest snapshot.
+- Optional FFmpeg EBU R128 measurement endpoint for integrated LUFS, loudness range and true peak (dBTP); results are separate from sample peak/RMS.
 
 ## Run the web app
 
@@ -50,11 +51,13 @@ The neutral reference is the unprocessed uploaded master, not a claim that the u
 - An impulse response only models the linear time-invariant part of a system. Nonlinear speaker distortion, excursion limits, dynamic compression, playback-level dependence, fit/leakage, ANC/DSP and spatial/binaural effects are not fully represented by a single IR.
 - The current generic car/earbud/IEM/phone/laptop profiles remain approximate archetypes until replaced by device-specific measurements.
 - AAC 128 is a genuine FFmpeg AAC-LC encode/decode render when the optional API is configured. It is not an exact model of every streaming service's encoder, loudness processing or delivery chain.
-- Integrated loudness / BS.1770 loudness matching and true-peak metering are not yet implemented. Do not use the current peak/RMS snapshot as a substitute for LUFS/true-peak compliance.
-- The AAC request temporarily sends the decoded master PCM to the configured API. Other profile playback and IR convolution remain in the browser. No audio is retained intentionally after the request completes. Before exposing the codec API publicly, add authentication or platform-level rate limiting; CORS alone is not access control.
+- The optional standards analysis uses FFmpeg's `loudnorm` filter (EBU R128 / ITU-R BS.1770 family) to measure integrated LUFS, LRA and true peak. It is measurement only, not a mastering validator or loudness normalizer. The browser-only peak/RMS snapshot is not a substitute.
+- DeviceStack still does not loudness-match each simulated playback profile. Do not judge tonal balance by quick A/B switching alone until profile-specific loudness matching is implemented and verified. Generic profile curves are illustrative and must not be used to certify a mix.
+- The AAC and standards-analysis requests temporarily send decoded master PCM to the configured API. Other profile playback and IR convolution remain in the browser. No audio is retained intentionally after the request completes. Before exposing the codec API publicly, add authentication or platform-level rate limiting; CORS alone is not access control.
 
 ## Research basis
 
+- FFmpeg `loudnorm` implements EBU R128 loudness measurement and true-peak analysis, with true-peak detection upsampled to 192 kHz in dynamic mode: https://ffmpeg.org/ffmpeg-filters.html#loudnorm
 - ITU-R BS.1770-5 specifies algorithms for programme loudness and true-peak measurement: https://www.itu.int/rec/R-REC-BS.1770-5-202311-I
 - AES research comparing headphone target response curves: https://aes.org/publications/elibrary-page/?id=16768
 - Sonarworks' research review of headphone measurement and target variability: https://www.sonarworks.com/blog/research/white-paper

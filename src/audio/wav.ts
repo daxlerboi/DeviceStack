@@ -1,5 +1,6 @@
 export function audioBufferToFloatWav(buffer:AudioBuffer):ArrayBuffer{
- const channels=Math.min(2,buffer.numberOfChannels),frames=buffer.length,bytesPerSample=4,dataBytes=frames*channels*bytesPerSample;
+ if(buffer.numberOfChannels>2)throw new Error('Float WAV export supports mono or stereo audio only.');
+ const channels=buffer.numberOfChannels,frames=buffer.length,bytesPerSample=4,dataBytes=frames*channels*bytesPerSample;
  const out=new ArrayBuffer(44+dataBytes),view=new DataView(out);
  const write=(offset:number,value:string)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
  write(0,'RIFF');view.setUint32(4,36+dataBytes,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);

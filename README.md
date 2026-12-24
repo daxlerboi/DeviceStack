@@ -51,7 +51,7 @@ The neutral reference is the unprocessed uploaded master, not a claim that the u
 - The current generic car/earbud/IEM/phone/laptop profiles remain approximate archetypes until replaced by device-specific measurements.
 - AAC 128 is a genuine FFmpeg AAC-LC encode/decode render when the optional API is configured. It is not an exact model of every streaming service's encoder, loudness processing or delivery chain.
 - Integrated loudness / BS.1770 loudness matching and true-peak metering are not yet implemented. Do not use the current peak/RMS snapshot as a substitute for LUFS/true-peak compliance.
-- The AAC request temporarily sends the decoded master PCM to the configured API. Other profile playback and IR convolution remain in the browser. No audio is retained intentionally after the request completes.
+- The AAC request temporarily sends the decoded master PCM to the configured API. Other profile playback and IR convolution remain in the browser. No audio is retained intentionally after the request completes. Before exposing the codec API publicly, add authentication or platform-level rate limiting; CORS alone is not access control.
 
 ## Research basis
 

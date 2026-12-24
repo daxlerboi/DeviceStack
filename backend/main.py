@@ -159,10 +159,29 @@ def analyze_audio(file: UploadFile = File(...)):
     if not payload:
         raise HTTPException(status_code=400, detail="Empty audio upload.")
 
+    if not shutil.which("ffprobe"):
+        raise HTTPException(status_code=503, detail="FFprobe is not installed on the audio service.")
     with tempfile.TemporaryDirectory(prefix="devicestack-analysis-") as temp:
         source = Path(temp) / "source-audio"
         source.write_bytes(payload)
         try:
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "a:0",
+                 "-show_entries", "stream=channels,sample_rate,duration",
+                 "-of", "json", str(source)],
+                check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20,
+            )
+            import json
+            streams = json.loads(probe.stdout.decode("utf-8")).get("streams", [])
+            if not streams:
+                raise HTTPException(status_code=422, detail="No audio stream found.")
+            stream = streams[0]
+            channels = int(stream.get("channels", 0))
+            duration = float(stream.get("duration", 0))
+            if channels not in (1, 2):
+                raise HTTPException(status_code=400, detail="Standards analysis currently supports mono or stereo only.")
+            if not np.isfinite(duration) or duration <= 0 or duration > 1200:
+                raise HTTPException(status_code=400, detail="Audio duration must be between 0 and 20 minutes.")
             result = subprocess.run(
                 ["ffmpeg", "-hide_banner", "-nostats", "-i", str(source),
                  "-map", "0:a:0", "-vn",

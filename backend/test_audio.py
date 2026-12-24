@@ -1,5 +1,5 @@
 import numpy as np
-from main import align_decoded
+from main import align_decoded, parse_loudnorm_stats
 
 
 def test_alignment_removes_encoder_delay_and_preserves_length():

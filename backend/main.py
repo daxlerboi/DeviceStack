@@ -128,3 +128,65 @@ def render_aac128(
         headers={"X-Codec": "AAC-LC 128 kbps", "X-Alignment-Samples": str(lag)},
         background=BackgroundTask(response_path.unlink, missing_ok=True),
     )
+
+
+def parse_loudnorm_stats(log: str):
+    """Extract FFmpeg loudnorm's final JSON measurement block."""
+    import json
+    import re
+    objects = re.findall(r"\{[^{}]*\}", log, flags=re.DOTALL)
+    for candidate in reversed(objects):
+        try:
+            parsed = json.loads(candidate)
+            required = ("input_i", "input_tp", "input_lra", "input_thresh")
+            if all(key in parsed for key in required):
+                values = {key: float(parsed[key]) for key in required}
+                if all(np.isfinite(value) for value in values.values()):
+                    return values
+        except (json.JSONDecodeError, TypeError, ValueError):
+            continue
+    return None
+
+
+@app.post("/api/analyze")
+def analyze_audio(file: UploadFile = File(...)):
+    """Measure integrated LUFS, LRA and true peak via FFmpeg's EBU R128 filter."""
+    if not shutil.which("ffmpeg"):
+        raise HTTPException(status_code=503, detail="FFmpeg is not installed on the audio service.")
+    payload = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(payload) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Upload exceeds 100 MB.")
+    if not payload:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+
+    with tempfile.TemporaryDirectory(prefix="devicestack-analysis-") as temp:
+        source = Path(temp) / "source-audio"
+        source.write_bytes(payload)
+        try:
+            result = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-nostats", "-i", str(source),
+                 "-map", "0:a:0", "-vn",
+                 "-af", "loudnorm=I=-23:TP=-1:LRA=7:print_format=json",
+                 "-f", "null", "-"],
+                check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=240,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise HTTPException(status_code=504, detail="Audio analysis timed out.") from exc
+        except subprocess.CalledProcessError as exc:
+            detail = exc.stderr.decode("utf-8", errors="replace")[-1600:]
+            raise HTTPException(status_code=422, detail=f"FFmpeg analysis failed: {detail}") from exc
+
+        stats = parse_loudnorm_stats(result.stderr.decode("utf-8", errors="replace"))
+        if stats is None:
+            raise HTTPException(status_code=422, detail="FFmpeg did not return complete loudness measurements.")
+        if stats["input_i"] <= -99.0:
+            raise HTTPException(status_code=422, detail="The audio is silent or too quiet for meaningful integrated loudness.")
+        return {
+            "integrated_lufs": stats["input_i"],
+            "true_peak_dbtp": stats["input_tp"],
+            "loudness_range_lu": stats["input_lra"],
+            "relative_gate_lufs": stats["input_thresh"],
+            "standard": "EBU R128 / ITU-R BS.1770 via FFmpeg loudnorm",
+            "note": "Measurement only; no normalization or mastering recommendation is applied."
+        }

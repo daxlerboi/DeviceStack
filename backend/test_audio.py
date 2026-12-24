@@ -11,3 +11,29 @@ def test_alignment_removes_encoder_delay_and_preserves_length():
     assert lag == delay
     assert aligned.shape == reference.shape
     assert np.corrcoef(aligned[2000:-2000, 0], reference[2000:-2000, 0])[0, 1] > 0.999
+
+
+def test_parse_loudnorm_stats_extracts_measurements():
+    from main import parse_loudnorm_stats
+    log = """ffmpeg banner
+    {
+      "input_i" : "-8.42",
+      "input_tp" : "-0.31",
+      "input_lra" : "4.20",
+      "input_thresh" : "-18.50",
+      "output_i" : "-23.00"
+    }
+    """
+    result = parse_loudnorm_stats(log)
+    assert result == {
+        "input_i": -8.42,
+        "input_tp": -0.31,
+        "input_lra": 4.2,
+        "input_thresh": -18.5,
+    }
+
+
+def test_parse_loudnorm_stats_rejects_missing_or_nonfinite_values():
+    from main import parse_loudnorm_stats
+    assert parse_loudnorm_stats('{"input_i":"-12"}') is None
+    assert parse_loudnorm_stats('{"input_i":"nan","input_tp":"-1","input_lra":"2","input_thresh":"-20"}') is None

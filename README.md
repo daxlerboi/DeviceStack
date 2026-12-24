@@ -7,7 +7,7 @@ DeviceStack lets you audition a master through modeled playback environments, im
 ## What is implemented
 
 - Browser-local master upload and decoding.
-- Continuous playback with live profile switching and short equal-power output crossfades.
+- Continuous playback with live profile switching and short linear output crossfades (avoids the correlated-signal level bump of equal-power fades).
 - Conservative generic checks for car, open-fit earbuds, bass-tilted IEMs, small phone speakers and laptop speakers. These are explicitly illustrative archetypes, not measured hardware profiles.
 - Import a mono/stereo WAV impulse response (up to 10 seconds) as a custom convolution profile. This is the path to more accurate speaker/room/cabin checks when you have a properly measured IR.
 - Optional real AAC-LC 128 kbps encode/decode render through the FFmpeg service. The decoded output is cross-correlation aligned to the original PCM and padded/trimmed to the original frame count before browser audition.
@@ -52,7 +52,8 @@ The neutral reference is the unprocessed uploaded master, not a claim that the u
 - The current generic car/earbud/IEM/phone/laptop profiles remain approximate archetypes until replaced by device-specific measurements.
 - AAC 128 is a genuine FFmpeg AAC-LC encode/decode render when the optional API is configured. It is not an exact model of every streaming service's encoder, loudness processing or delivery chain.
 - The optional standards analysis uses FFmpeg's `loudnorm` filter (EBU R128 / ITU-R BS.1770 family) to measure integrated LUFS, LRA and true peak. It is measurement only, not a mastering validator or loudness normalizer. The browser-only peak/RMS snapshot is not a substitute.
-- DeviceStack still does not loudness-match each simulated playback profile. Do not judge tonal balance by quick A/B switching alone until profile-specific loudness matching is implemented and verified. Generic profile curves are illustrative and must not be used to certify a mix.
+- The app can now level-match one selected non-codec profile at a time: it renders that exact Web Audio profile offline, measures the rendered result through FFmpeg loudnorm, and applies a per-profile trim relative to the neutral source. Matching is capped by a -1 dBTP peak ceiling and a safe trim range. It requires the optional analysis backend and is limited to six-minute tracks to avoid excessive browser memory use. This is a loudness-matched audition aid, not proof that the modelled device response is accurate.
+- The profile match is a full-track integrated-loudness comparison, not a short-window or RMS approximation. For a fair comparison, run the match for each profile you intend to audition. The AAC codec profile is not included in this control yet. Generic profile curves are illustrative and must not be used to certify a mix.
 - The AAC and standards-analysis requests temporarily send decoded master PCM to the configured API. Other profile playback and IR convolution remain in the browser. No audio is retained intentionally after the request completes. Before exposing the codec API publicly, add authentication or platform-level rate limiting; CORS alone is not access control.
 
 ## Research basis

@@ -176,8 +176,11 @@ def analyze_audio(file: UploadFile = File(...)):
             if not streams:
                 raise HTTPException(status_code=422, detail="No audio stream found.")
             stream = streams[0]
-            channels = int(stream.get("channels", 0))
-            duration = float(stream.get("duration", 0))
+            try:
+                channels = int(stream.get("channels", 0))
+                duration = float(stream.get("duration", 0))
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=422, detail="Audio metadata is invalid or incomplete.") from exc
             if channels not in (1, 2):
                 raise HTTPException(status_code=400, detail="Standards analysis currently supports mono or stereo only.")
             if not np.isfinite(duration) or duration <= 0 or duration > 1200:

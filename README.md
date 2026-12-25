@@ -60,7 +60,7 @@ Create a separate Docker web service from this same repository:
 - Set `CORS_ORIGINS` to the exact Vercel frontend origin(s), comma-separated if needed (for example, `https://devicestack.vercel.app`). Do not include a path or trailing slash.
 - Keep the service's generated HTTPS URL and use that exact origin as `VITE_API_BASE_URL` in Vercel.
 
-The API must be publicly reachable by the browser because the browser calls it directly. CORS is not authentication: before making the codec API broadly available, add authentication or platform-level rate limiting. The API uses temporary files only; do not rely on local disk for persistent storage.
+The API must be publicly reachable by the browser because the browser calls it directly. CORS is not authentication. The service now applies a small per-IP in-process request limit (10 expensive requests per minute per worker), caps uploads at 100 MB, probes audio metadata before processing, and restricts AAC input to WAV containers. This is a baseline abuse-control layer, not strong authentication or a distributed rate limiter: for a public production launch, also enable platform-level rate limiting and/or an authenticated gateway. If running multiple workers, configure limits at the platform edge because in-process counters are worker-local. The API uses temporary files only; do not rely on local disk for persistent storage.
 
 ### 3. Verify both sides
 
@@ -90,7 +90,7 @@ The neutral reference is the unprocessed uploaded master, not a claim that the u
 - The optional standards analysis uses FFmpeg's `loudnorm` filter (EBU R128 / ITU-R BS.1770 family) to measure integrated LUFS, LRA and true peak. It is measurement only, not a mastering validator or loudness normalizer. The browser-only peak/RMS snapshot is not a substitute.
 - The app can level-match one selected non-codec profile at a time: it renders that exact Web Audio profile offline, measures the rendered result through FFmpeg loudnorm, and applies a per-profile trim relative to the neutral source. Matching is capped by a -1 dBTP peak ceiling and a safe trim range. It requires the optional analysis backend and is limited to six-minute tracks to avoid excessive browser memory use. This is a loudness-matched audition aid, not proof that the modelled device response is accurate.
 - The profile match is a full-track integrated-loudness comparison, not a short-window or RMS approximation. For a fair comparison, run the match for each profile you intend to audition. The AAC codec profile is not included in this control yet. Generic profile curves are illustrative and must not be used to certify a mix.
-- The AAC and standards-analysis requests temporarily send decoded master PCM to the configured API. Other profile playback and IR convolution remain in the browser. No audio is retained intentionally after the request completes.
+- The AAC and standards-analysis requests temporarily send decoded master PCM to the configured API. Backend rate limiting is per source IP and process; it is intended as a baseline guardrail, not a substitute for an authenticated gateway or platform-level distributed rate limiting. Other profile playback and IR convolution remain in the browser. No audio is retained intentionally after the request completes.
 
 ## Research basis
 
@@ -104,10 +104,11 @@ The neutral reference is the unprocessed uploaded master, not a claim that the u
 
 ## Tests
 
-Frontend build:
+Frontend build and unit tests:
 
 ```bash
 npm run build
+npm run test -- --run
 ```
 
 Codec alignment unit test:

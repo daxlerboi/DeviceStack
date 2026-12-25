@@ -31,7 +31,7 @@ export function connectProfileChain(
 
   if (profile.drive) {
     const shaper = context.createWaveShaper();
-    shaper.curve = buildDriveCurve(profile.drive);
+    shaper.curve = new Float32Array(buildDriveCurve(profile.drive));
     tail.connect(shaper);
     tail = shaper;
     nodes.push(shaper);

@@ -123,6 +123,16 @@ def test_aac_endpoint_rejects_non_wav_container():
     assert response.status_code == 415
 
 
+def test_aac_endpoint_rejects_duration_over_limit():
+    response = client.post(
+        "/api/codec/aac128",
+        data={"sample_rate": "48000", "channels": "2", "target_samples": str(48000 * 60 * 21)},
+        files={"file": ("master.wav", wav_bytes(make_tone()), "audio/wav")},
+    )
+    assert response.status_code == 400
+    assert "duration" in response.json()["detail"]
+
+
 def test_aac_endpoint_rejects_invalid_channel_metadata():
     response = client.post(
         "/api/codec/aac128",
